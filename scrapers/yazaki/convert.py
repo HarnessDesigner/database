@@ -18,6 +18,12 @@ Installation possible part: the rest   accessories.json  (rear / front holders .
 The ``compat_*`` lists come from the detail page's "Mating Part Numbers", "Terminal", "Wire seal", "Dummy plug" and
 "Installation possible part" rows; a link found on one part is written to both.
 
+The catalog pages give no seal diameters. ``seal_sizes.json`` holds them for the seals that terminals list, read off
+each seal's drawing: ``o_dia`` is the drawn outside diameter (the narrow side of an oval seal, empty for the multi
+cavity mats), ``i_dia`` the drawn bore, or the thinnest wire where no bore is dimensioned, and ``wire_size_dia_*`` the
+insulation diameter, not the conductor. Where a drawing only names wire types the diameters come from cable makers'
+tables. Each entry's ``basis`` says which of these applies.
+
 Run ``collect.py`` first, then::
 
     python convert.py
@@ -42,6 +48,9 @@ MFG = 'Yazaki'
 LINK_LABELS = ('Mating Part Numbers', 'Terminal', 'Wire seal', 'Dummy plug', 'Installation possible part')
 
 COLORS = {}
+
+# {part number: the o_dia, i_dia and wire_size_* values of a seal, plus "basis": where they come from}
+SEAL_SIZES = common.load_json(os.path.join(HERE, 'seal_sizes.json'))
 
 PLATINGS = {
     'Tin Plating': 'Tin',
@@ -137,9 +146,13 @@ def terminal(part_id: str, row: dict, detail: dict) -> dict:
 
 
 def seal(part_id: str, row: dict, detail: dict, kind: str) -> dict:
+    # the diameters and wire sizes are only on the drawings, so they were read off them by hand
+    sizes = {key: value for key, value in SEAL_SIZES.get(part_id, {}).items() if key != 'basis'}
+
     return common.new_row(
         'seals', **common_fields(part_id, row, detail), type=kind,
         length=dimension(detail, 'Length'), width=dimension(detail, 'Width'), height=dimension(detail, 'Height'),
+        **sizes,
     )
 
 

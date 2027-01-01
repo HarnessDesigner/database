@@ -85,10 +85,27 @@ def awg_values(p: Product) -> list[int]:
     return [int(float(v)) for v in p.values('Wire Size', 'AWG') if re.fullmatch(r'\d+(\.0+)?', v.strip())]
 
 
+def awg_bounds(p: Product) -> list[int]:
+    """Every whole AWG size a terminal, splice or seal names, both ends of a range (``24 – 10``). ``n/0`` is ``1 - n``."""
+    return [1 - int(number) if aught else int(number)
+            for value in p.values('Wire Size', 'AWG')
+            for number, aught in re.findall(r'(?<![\d.])(\d+)(?:\.0+)?(?![\d.])(/0)?', value)]
+
+
+def contradicts(cross: list[float], awg: list[int]) -> bool:
+    """Whether a mm² range and an AWG range are more than 6 AWG numbers (a factor of 4 in area) apart at either end."""
+    return (abs(awg_of_cross(max(cross)) - min(awg)) > 6) or (abs(awg_of_cross(min(cross)) - max(awg)) > 6)
+
+
 def wire_size_range(p: Product) -> dict:
-    """The ``wire_size_*_min`` / ``_max`` columns of a terminal, splice or seal (the range of wire it takes)."""
-    cross = p.numbers('Wire Size', 'mm²')
-    awg = awg_values(p)
+    """The ``wire_size_*_min`` / ``_max`` columns of a terminal, splice or seal (the range of wire it takes).
+
+    ``_min`` is the thinnest wire and ``_max`` the thickest, so ``awg_min`` is the LARGER of the two AWG numbers (the order the
+    app's fit check expects). TE writes a range as ONE value (``.35 – 1``), so every number of every value is read.
+    """
+    cross = [float(v) for value in p.values('Wire Size', 'mm²') for v in re.findall(r'\d*\.?\d+', value)]
+    cross = [v for v in cross if v > 0]
+    awg = awg_bounds(p)
     sizes = dict(wire_size_awg_min=None, wire_size_awg_max=None, wire_size_dia_min=None, wire_size_dia_max=None,
                  wire_size_cross_min=None, wire_size_cross_max=None)
 
@@ -103,21 +120,25 @@ def wire_size_range(p: Product) -> dict:
             awgs = [awg_of_cross(v) for v in (min(cross), max(cross)) if v > 0]
 
             if awgs and min(awgs) >= 0:
-                sizes.update(wire_size_awg_min=min(awgs), wire_size_awg_max=max(awgs))
+                sizes.update(wire_size_awg_min=max(awgs), wire_size_awg_max=min(awgs))
 
         return sizes
 
-    if cross:
-        sizes.update(common.cross_sizes(min(cross), max(cross)))
-        awgs = awg or [awg_of_cross(min(cross)), awg_of_cross(max(cross))]
-    elif awg:
-        crosses = [common.awg_cross(a) for a in awg]
-        sizes.update(common.cross_sizes(min(crosses), max(crosses)))
-        awgs = awg
-    else:
-        return sizes
+    cross_is_range = len(set(cross)) > 1
+    awg_is_range = len(set(awg)) > 1
 
-    sizes.update(wire_size_awg_min=min(awgs), wire_size_awg_max=max(awgs))
+    if cross_is_range and awg_is_range and contradicts(cross, awg):
+        # TE contradicts itself ("0.5 – 25" mm² beside "20 – 24" AWG), so neither range is used: the first mm² figure only
+        cross, awg = cross[:1], []
+
+    # one unit missing, or a single size beside the other unit's range: the range is the fuller statement
+    if cross and (not awg or (len(set(cross)) > 1 and not awg_is_range)):
+        awg = [awg_of_cross(min(cross)), awg_of_cross(max(cross))]
+    elif not cross or (awg_is_range and not cross_is_range):
+        cross = [common.awg_cross(a) for a in awg]
+
+    sizes.update(common.cross_sizes(min(cross), max(cross)))
+    sizes.update(wire_size_awg_min=max(awg), wire_size_awg_max=min(awg))
     return sizes
 
 
@@ -277,11 +298,76 @@ def housing(p: Product, catalog: common.Catalog) -> dict:
         terminal_sizes=contact_sizes(p), centerline=p.number('Centerline (Pitch)', to='mm') or 0.0)
 
 
+# The MIL style size of a pin / socket contact ("Size 16"). A size is a round contact with one mating pin diameter, so the part is
+# round and, where TE gives no diameter, the diameter in mm comes from here. ONLY sizes whose diameter is the same on every TE part
+# that states both are listed (2026-11-18, 487 / 109 / 9 / 5 parts); Size 8 is 3.18 mm on some parts and 3.6 mm on others, so it is
+# left out. The size number itself is never a measurement and must not reach ``blade_size``.
+_CONTACT_SIZE_MM = {22: 0.76, 20: 1.02, 16: 1.57, 12: 2.38}
+
+
+def contact_size(p: Product) -> int | None:
+    """The number of a ``Size NN`` contact size, None when the part has none (``.64mm`` and ``8mm`` are measurements)."""
+    value = p.first('Contact Size')
+
+    if value is None:
+        return None
+
+    value = value.strip()
+
+    if not value.startswith('Size '):
+        return None
+
+    number = value[5:].strip()
+
+    if not number.isdigit():
+        return None
+
+    return int(number)
+
+
+def round_contact(p: Product) -> tuple[int, float]:
+    """``(round_terminal, blade_size)`` of a terminal.
+
+    A part is round when it states a mating pin diameter (or a contact diameter), a round contact shape or a ``Size NN`` contact
+    size (user, 2026-11-18: "Diameter is right in the name"). ``blade_size`` is always a measurement in mm: the pin diameter of a
+    round part, the tab width of a blade, otherwise the diameter of the contact size when it is a listed one, else 0.0.
+    """
+    diameter = p.number('Mating Pin Diameter', 'Contact Diameter', to='mm') or 0.0
+    size = contact_size(p)
+
+    if 0 < diameter < 0.3 and size is not None:
+        # TE labels the inch value of some AMP contacts "mm" (a Size 22 pin is '.03 mm', a Size 20 '.04 mm'); no crimp contact
+        # has a pin thinner than 0.3 mm, so it is converted (0.03 in = 0.76 mm)
+        diameter = round(diameter * 25.4, 2)
+
+    is_round = bool(diameter) or size is not None or p.first('Contact Shape & Form') == 'Round'
+
+    if diameter:
+        return 1, diameter
+
+    blade = p.number('Mating Tab Width', to='mm') or 0.0
+
+    if blade:
+        if is_round:
+            return 1, blade
+
+        return 0, blade
+
+    if size in _CONTACT_SIZE_MM:
+        return 1, _CONTACT_SIZE_MM[size]
+
+    if is_round:
+        return 1, 0.0
+
+    return 0, 0.0
+
+
 def terminal(p: Product, catalog: common.Catalog) -> dict:
     kind = p.first('Terminal Type', 'Contact Type', 'Quick Disconnect Terminal Type')
     current = p.number('Contact Current Rating (Max)')
     seal = p.first('Terminal Seal Type')
     sealing = p.yes('Sealable')
+    round_terminal, blade_size = round_contact(p)
 
     if seal is not None and seal != 'Unsealed':
         sealing = True
@@ -292,7 +378,7 @@ def terminal(p: Product, catalog: common.Catalog) -> dict:
                                                      'Wire Contact Termination Area Plating Material'))),
         gender=catalog.choose('genders', gender_of(kind)) if kind else None,
         cavity_lock=cavity_lock_of(p.first('Primary Locking Feature', 'Contact Retention Type Within Housing')),
-        sealing=int(bool(sealing)), blade_size=p.number('Mating Tab Width', 'Mating Pin Diameter', to='mm') or 0.0,
+        sealing=int(bool(sealing)), round_terminal=round_terminal, blade_size=blade_size,
         mating_cycles=int(p.number('Number of Mating Cycles', 'Mating Cycles') or 0),
         max_current_ma=int(round(current * 1000)) if current else 0, **wire_size_range(p))
 
@@ -301,13 +387,18 @@ def seal(p: Product, catalog: common.Catalog) -> dict:
     hardness = p.number('Shore A Hardness', 'Shore A Hardness Range')
     insulation = p.span('Compatible Insulation Diameter Range')
     cavity = p.number('Cavity Diameter', to='mm')
+    sizes = wire_size_range(p)
+    # a seal grips the insulation, and the app compares wire_size_dia with a wire's OUTER diameter, so the conductor diameter
+    # that wire_size_range gives is wrong here
+    sizes.update(wire_size_dia_min=insulation[0] if insulation else None,
+                 wire_size_dia_max=insulation[1] if insulation else None)
 
     return common.new_row(
         'seals', **identity(p, catalog), **size(p), model3d=p.model3d,
         type=seal_type_of(p.first('Connector Seal & Plug Type'), catalog, required=True),
         hardness=int(hardness) if hardness else -1,
         lubricant='Yes' if p.yes('Contains Lubricant') else '', o_dia=cavity or 0.0, i_dia=insulation[0] if insulation else 0.0,
-        **wire_size_range(p))
+        **sizes)
 
 
 def cover(p: Product, catalog: common.Catalog) -> dict:

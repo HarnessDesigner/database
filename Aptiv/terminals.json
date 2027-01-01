@@ -7792,12 +7792,12 @@
         "length": 0.0,
         "weight": 0.794,
         "model3d": null,
-        "wire_size_awg_min": 11,
-        "wire_size_awg_max": 13,
-        "wire_size_dia_min": 2.2568,
-        "wire_size_dia_max": 1.7841,
-        "wire_size_cross_min": 4.0,
-        "wire_size_cross_max": 2.5
+        "wire_size_awg_min": 13,
+        "wire_size_awg_max": 11,
+        "wire_size_dia_min": 1.7841,
+        "wire_size_dia_max": 2.2568,
+        "wire_size_cross_min": 2.5,
+        "wire_size_cross_max": 4.0
     },
     {
         "part_number": "13882331",

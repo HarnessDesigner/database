@@ -38,7 +38,7 @@ _log = logging.getLogger('builder.terminals')
 def add_terminal(con, part_number, description, mfg=None, family=None, series=None,
                  color=None, image=None, datasheet=None, cad=None, min_temp=None,
                  max_temp=None, model3d=None, plating=None, gender=None, cavity_lock=None,
-                 sealing=0, blade_size=0.0, resistance=0.0, mating_cycles=0, max_vibration_g=0,
+                 sealing=0, round_terminal=0, blade_size=0.0, resistance=0.0, mating_cycles=0, max_vibration_g=0,
                  max_current_ma=0, wire_size_awg_min=None, wire_size_awg_max=None, wire_size_dia_min=None,
                  wire_size_dia_max=None, wire_size_cross_min=None, wire_size_cross_max=None, length=0.0,
                  width=0.0, height=0.0, weight=0.0, compat_housings=None, compat_seals=None,
@@ -95,15 +95,15 @@ def add_terminal(con, part_number, description, mfg=None, family=None, series=No
     con.execute('INSERT INTO terminals (id, part_number, description, mfg_id, family_id, '
                 'series_id, color_id, image_id, datasheet_id, cad_id, min_temp_id, '
                 'max_temp_id, model3d_id, plating_id, gender_id, cavity_lock_id, '
-                'sealing, blade_size, resistance, mating_cycles, max_vibration_g, '
+                'sealing, round_terminal, blade_size, resistance, mating_cycles, max_vibration_g, '
                 'max_current_ma, wire_size_awg_min, wire_size_awg_max, wire_size_dia_min, '
                 'wire_size_dia_max, wire_size_cross_min, wire_size_cross_max, length, width, height, '
                 'weight, compat_housings, compat_seals) '
                 'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
-                '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+                '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
                 (new_id, part_number, description, mfg_id, family_id, series_id, color_id,
                  image_id, datasheet_id, cad_id, min_temp_id, max_temp_id, model3d_id,
-                 plating_id, gender_id, cavity_lock_id, sealing, blade_size, resistance,
+                 plating_id, gender_id, cavity_lock_id, sealing, round_terminal, blade_size, resistance,
                  mating_cycles, max_vibration_g, max_current_ma, wire_size_awg_min,
                  wire_size_awg_max, wire_size_dia_min, wire_size_dia_max, wire_size_cross_min,
                  wire_size_cross_max, length, width, height, weight, compat_housings,
@@ -187,6 +187,7 @@ def add_records(con, data_path):
                 gender = item.get('gender', None)
                 cavity_lock = item.get('cavity_lock', None)
                 sealing = item.get('sealing', 0)
+                round_terminal = item.get('round_terminal', 0)
                 blade_size = item.get('blade_size', 0.0)
                 resistance = item.get('resistance', 0.0)
                 mating_cycles = item.get('mating_cycles', 0)
@@ -258,7 +259,7 @@ def add_records(con, data_path):
                 row = [new_id, part_number, description,
                        mfg, family, series, color_id, image, datasheet, cad,
                        min_temp_id, max_temp_id, model3d, plating_id, gender, cavity_lock,
-                       sealing, blade_size, resistance, mating_cycles, max_vibration_g,
+                       sealing, round_terminal, blade_size, resistance, mating_cycles, max_vibration_g,
                        max_current_ma, wire_size_awg_min, wire_size_awg_max, wire_size_dia_min,
                        wire_size_dia_max, wire_size_cross_min, wire_size_cross_max, length,
                        width, height, weight, compat_housings, compat_seals]
@@ -308,12 +309,12 @@ def add_records(con, data_path):
             con.executemany('INSERT INTO terminals (id, part_number, description, mfg_id, family_id, '
                             'series_id, color_id, image_id, datasheet_id, cad_id, min_temp_id, '
                             'max_temp_id, model3d_id, plating_id, gender_id, cavity_lock_id, '
-                            'sealing, blade_size, resistance, mating_cycles, max_vibration_g, '
+                            'sealing, round_terminal, blade_size, resistance, mating_cycles, max_vibration_g, '
                             'max_current_ma, wire_size_awg_min, wire_size_awg_max, wire_size_dia_min, '
                             'wire_size_dia_max, wire_size_cross_min, wire_size_cross_max, length, width, height, '
                             'weight, compat_housings, compat_seals) '
                             'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '
-                            '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
+                            '?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);',
                             new_data)
 
             con.commit()

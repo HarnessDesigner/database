@@ -62,7 +62,7 @@ DEFAULTS = {
     },
     'terminals': {
         **_COMMON, 'model3d': None, 'plating': None, 'gender': None, 'cavity_lock': None, 'sealing': 0,
-        'blade_size': 0.0, 'resistance': 0.0, 'mating_cycles': 0, 'max_vibration_g': 0, 'max_current_ma': 0,
+        'round_terminal': 0, 'blade_size': 0.0, 'resistance': 0.0, 'mating_cycles': 0, 'max_vibration_g': 0, 'max_current_ma': 0,
         **_WIRE_SIZES, 'length': 0.0, 'width': 0.0, 'height': 0.0, 'weight': 0.0, 'compat_housings': [],
         'compat_seals': [],
     },
